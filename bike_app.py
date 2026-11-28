@@ -9,6 +9,7 @@ bike_model.py가 저장한 모델(bike_model.joblib)을 불러와서
 import sys
 
 import joblib
+import numpy as np
 import pandas as pd
 
 MODEL_PATH = "bike_model.joblib"
@@ -121,6 +122,60 @@ def predict_one_day(bundle):
 
 
 # ------------------------------------------------------------
+# 기능 3: 따릉이 이용 추천 (혼잡도 + 날씨 주의)
+# ------------------------------------------------------------
+def congestion_level(bundle, count):
+    """1년 전체 시간당 대여량 중 몇 % 위치인지로 혼잡도를 판정한다."""
+    below = np.searchsorted(bundle["count_sorted"], count) / len(bundle["count_sorted"])
+    if below >= 0.75:
+        return "붐빔 🔴", below
+    if below >= 0.40:
+        return "보통 🟡", below
+    return "여유 🟢", below
+
+
+def recommend(bundle):
+    print("\n[기능 3] 따릉이 이용 추천")
+    print("타고 싶은 시간과 날씨를 입력하면 혼잡도와 더 좋은 시간을 알려드려요.")
+    cond = ask_conditions()
+    hours = [h for h in range(cond["hour"] - 2, cond["hour"] + 3) if 0 <= h <= 23]
+    counts = dict(zip(hours, predict(bundle, [{**cond, "hour": h} for h in hours])))
+
+    count = counts[cond["hour"]]
+    level, below = congestion_level(bundle, count)
+    print(f"\n  ▶ {cond['hour']}시 예상 대여량: 약 {count:,}대 → 혼잡도 {level}")
+    print(f"    (1년 전체 시간 중 대여량이 이보다 적었던 시간이 {below * 100:.0f}%)")
+    if level.startswith("붐빔"):
+        print("    이용자가 많아 대여소에 자전거가 없을 수 있어요.")
+
+    print("\n  [앞뒤 2시간 비교]")
+    for h, c in counts.items():
+        mark = " ← 입력한 시간" if h == cond["hour"] else ""
+        print(f"    {h:2d}시: 약 {c:,}대 ({congestion_level(bundle, c)[0]}){mark}")
+    best = min(counts, key=counts.get)
+    if best != cond["hour"]:
+        print(f"  ▶ 추천: {best}시에 타면 덜 붐벼요 (약 {counts[best]:,}대)")
+    else:
+        print("  ▶ 입력한 시간이 앞뒤 시간 중 가장 한산해요!")
+
+    # 날씨 주의사항
+    tips = []
+    if cond["rain"] > 0:
+        tips.append("비가 와요. 미끄럼에 주의하거나 다른 교통수단을 고려하세요.")
+    if cond["snow"] > 0:
+        tips.append("눈이 쌓였어요. 자전거 이용은 위험할 수 있어요.")
+    if cond["temp"] >= 30:
+        tips.append("기온이 높아요. 물을 챙기고 무리하지 마세요.")
+    if cond["temp"] <= 0:
+        tips.append("영하의 날씨예요. 장갑과 방한복을 챙기세요.")
+    if cond["wind"] >= 5:
+        tips.append("바람이 강해요. 주행에 주의하세요.")
+    print("\n  [날씨 주의]")
+    for tip in tips or ["타기 좋은 날씨예요! 안전하게 이용하세요."]:
+        print("    - " + tip)
+
+
+# ------------------------------------------------------------
 # 메인 메뉴
 # ------------------------------------------------------------
 def main():
@@ -133,12 +188,15 @@ def main():
     while True:
         print("\n1. 시간대 대여량 예측")
         print("2. 하루 대여량 그래프")
+        print("3. 따릉이 이용 추천")
         print("0. 종료")
         choice = input("메뉴를 선택하세요: ").strip()
         if choice == "1":
             predict_one_hour(bundle)
         elif choice == "2":
             predict_one_day(bundle)
+        elif choice == "3":
+            recommend(bundle)
         elif choice == "0":
             print("프로그램을 종료합니다.")
             break
