@@ -98,6 +98,29 @@ def predict_one_hour(bundle):
 
 
 # ------------------------------------------------------------
+# 기능 2: 하루 대여량 그래프
+# ------------------------------------------------------------
+def predict_one_day(bundle):
+    print("\n[기능 2] 하루 24시간 대여량 그래프")
+    print("하루 동안 날씨가 같다고 가정하고 0시~23시를 모두 예측합니다.")
+    cond = ask_conditions(ask_hour=False)
+    rows = [{**cond, "hour": h} for h in range(24)]
+    counts = predict(bundle, rows)
+
+    top = max(counts)
+    print(f"\n  {cond['month']}월 시간대별 예상 대여량 (■ 1칸 ≈ {max(1, top // 40)}대)")
+    for hour, count in enumerate(counts):
+        bar = "■" * round(count / top * 40) if top > 0 else ""
+        print(f"  {hour:2d}시 | {bar} {count:,}")
+
+    busiest = counts.index(max(counts))
+    quietest = counts.index(min(counts))
+    print(f"\n  ▶ 하루 총 예상 대여량: 약 {sum(counts):,}대")
+    print(f"  ▶ 가장 붐비는 시간: {busiest}시 ({counts[busiest]:,}대)")
+    print(f"  ▶ 가장 한산한 시간: {quietest}시 ({counts[quietest]:,}대)")
+
+
+# ------------------------------------------------------------
 # 메인 메뉴
 # ------------------------------------------------------------
 def main():
@@ -109,10 +132,13 @@ def main():
 
     while True:
         print("\n1. 시간대 대여량 예측")
+        print("2. 하루 대여량 그래프")
         print("0. 종료")
         choice = input("메뉴를 선택하세요: ").strip()
         if choice == "1":
             predict_one_hour(bundle)
+        elif choice == "2":
+            predict_one_day(bundle)
         elif choice == "0":
             print("프로그램을 종료합니다.")
             break
